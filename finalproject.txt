@@ -1,0 +1,162 @@
+create docker file:
+FROM nginx:alpine
+RUN rm -rf /usr/share/nginx/html/*
+COPY . / /usr/share/nginx/html/
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]
+
+create docker-compose file:
+version: "3.8"
+
+services:
+  app:
+    image: aravinthdevops/prod-repo:latest
+    ports:
+      - "5000:80"
+    restart: always
+    
+create build.sh file for build
+
+#!/bin/bash
+set -e  # Exit on error
+
+IMAGE_NAME="aravinthdevops/prod-repo"
+TAG="latest"
+
+echo "Building Docker image..."
+docker build -t $IMAGE_NAME:$TAG .
+
+echo "Tagging image..."
+docker tag $IMAGE_NAME:$TAG $IMAGE_NAME:$TAG
+
+echo "Logging into Docker Hub..."
+echo $DOCKERHUB_PASS | docker login -u $DOCKERHUB_USER --password-stdin
+
+echo "Pushing image to Docker Hub..."
+docker push $IMAGE_NAME:$TAG
+
+echo "Build & push completed!"
+
+create deploy.sh file for deploy:
+
+#!/bin/bash
+set -e
+
+IMAGE_NAME="aravinthdevops/prod-repo"
+TAG="latest"
+
+echo " Pulling latest image..."
+docker pull $IMAGE_NAME:$TAG
+
+echo "Deploying with Docker Compose..."
+docker compose up -d
+
+create jenkins file for cicd pipeline:
+
+pipeline {
+    agent any
+
+    environment {
+        BRANCH_NAME = "${env.GIT_BRANCH}".replace("origin/", "")
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                git branch: 'dev', url: 'https://github.com/aravinthhub7/finalproject1.git'
+            }
+        }
+
+        stage('Build & Push') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials',
+                                                 usernameVariable: 'DOCKERHUB_USER',
+                                                 passwordVariable: 'DOCKERHUB_PASS')]) {
+                    script {
+                        if (BRANCH_NAME == "dev") {
+                            env.IMAGE_TAG = "dev:latest"
+                        } else if (BRANCH_NAME == "master") {
+                            env.IMAGE_TAG = "prod:latest"
+                        } else {
+                            env.IMAGE_TAG = "test:latest"
+                        }
+                    }
+
+                    sh '''
+                        chmod +x build.sh deploy.sh
+                        ./build.sh
+                        ./deploy.sh
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy with Docker Compose') {
+            steps {
+                sh '''
+                    docker compose down || true
+                    DOCKERHUB_USER=$DOCKERHUB_USER IMAGE_TAG=$IMAGE_TAG docker compose up -d
+                '''
+            }
+        }
+    }
+}
+
+Initialize Git & Push to GitHub dev branch:
+git init
+git add .
+git commit -m "Initial commit - project setup"
+git remote add origin https://github.com/<your-username>/<your-repo>.git
+git checkout -b dev
+git push -u origin dev
+
+create two docker hub repos:
+docker login
+USERNAME="your-dockerhub-username"
+TOKEN="your-dockerhub-access-token"
+docker tag myapp:latest $USERNAME/dev:latest
+docker push $USERNAME/dev:latest
+docker tag myapp:latest $USERNAME/prod:latest
+docker push $USERNAME/prod:latest
+
+create ec2 instance for
+t2.micro and enable port 22 and 80 and 8080 and 3001
+and install docker and build the images
+
+Deploy Your Application from Docker Hub:
+docker login -u <your-dockerhub-username> -p <your-dockerhub-token>
+docker pull your-dockerhub-username/prod:latest
+docker run -d --name myapp -p 80:80 your-dockerhub-username/prod:latest
+App URL: http://EC2_PUBLIC_IP
+
+Uptime Kuma Setup Guide on EC2
+docker run -d --restart=always -p 3001:3001 --name uptime-kuma louislam/uptime-kuma
+Open Port 3001 in EC2 Security
+GroupAccess Uptime Kuma Web UI
+http://<your-ec2-public-ip>:3001
+Add a Monitor
+
+Click Add New Monitor
+
+Select HTTP(s) monitor type
+
+Enter your app URL (e.g., http://<your-ec2-public-ip>:5000 or your domain)
+
+Set interval (default 60 seconds)
+
+Save
+Configure Notifications
+
+Go to Settings → Notification and add your preferred alert channel:
+
+Email
+
+Telegram
+
+Discord
+
+Slack
+
+Webhook, etc.
+
+Test notifications to make sure they work.
